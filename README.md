@@ -65,7 +65,7 @@ $client = new SignDocsBrasilClient(new Config(
 | `$client->verification` | `verify`, `downloads` |
 | `$client->users` | `enroll` |
 | `$client->webhooks` | `register`, `list`, `delete`, `test` |
-| `$client->signingSessions` | `create`, `getStatus`, `cancel`, `link`, `list`, `waitForCompletion` |
+| `$client->signingSessions` | `create`, `getStatus`, `cancel`, `link`, `resendInvite`, `list`, `waitForCompletion` |
 | `$client->envelopes` | `create`, `get`, `addSession`, `combinedStamp` |
 | `$client->documentGroups` | `combinedStamp` |
 | `$client->health` | `check`, `history` |

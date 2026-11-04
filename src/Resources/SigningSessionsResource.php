@@ -11,6 +11,8 @@ use SignDocsBrasil\Api\Models\CancelSigningSessionResponse;
 use SignDocsBrasil\Api\Models\CreateSigningSessionRequest;
 use SignDocsBrasil\Api\Models\MintSigningLinkResponse;
 use SignDocsBrasil\Api\Models\ResendOtpRequest;
+use SignDocsBrasil\Api\Models\ResendSigningInviteRequest;
+use SignDocsBrasil\Api\Models\ResendSigningInviteResponse;
 use SignDocsBrasil\Api\Models\SigningSession;
 use SignDocsBrasil\Api\Models\SigningSessionBootstrap;
 use SignDocsBrasil\Api\Models\SigningSessionListParams;
@@ -116,6 +118,52 @@ final class SigningSessionsResource
         );
 
         return MintSigningLinkResponse::fromArray($data ?? []);
+    }
+
+    /**
+     * Resend the invite of an ACTIVE session, for example when the original went
+     * to spam or was lost.
+     *
+     * POST /v1/signing-sessions/{sessionId}/resend-invite
+     *
+     * The API issues a new link and sends it to the signer; it is not returned
+     * here (use link() for that). The previous link stays valid until the
+     * session expires.
+     *
+     * Limited to one resend per session every 60 seconds.
+     *
+     * A key is generated when none is passed and reused across the client's
+     * automatic retries, so a retry does not send a second message. Pass your own
+     * to protect your retries too, and a new one per intended resend: repeating a
+     * finished key within 24h returns the original answer and sends nothing.
+     *
+     * @param string                          $sessionId Session identifier. Must be ACTIVE.
+     * @param ResendSigningInviteRequest|null $request   Channels for this resend. Null uses the channels the signer was created with, or e-mail for sessions with none recorded.
+     * @param string|null                     $idempotencyKey Optional idempotency key.
+     * @param int|null                        $timeout   Per-request timeout in milliseconds.
+     *
+     * @throws \SignDocsBrasil\Api\Errors\ConflictException when the session is
+     *         not ACTIVE, the last resend was under 60 seconds ago, or e-mail was
+     *         requested and the session has no signer e-mail.
+     * @throws \SignDocsBrasil\Api\Errors\RateLimitException when the tenant's
+     *         message quota ran out for WhatsApp or Telegram. Nothing was generated
+     *         or sent.
+     */
+    public function resendInvite(
+        string $sessionId,
+        ?ResendSigningInviteRequest $request = null,
+        ?string $idempotencyKey = null,
+        ?int $timeout = null,
+    ): ResendSigningInviteResponse {
+        $data = $this->http->requestWithIdempotency(
+            'POST',
+            "/v1/signing-sessions/{$sessionId}/resend-invite",
+            $request?->toArray(),
+            $idempotencyKey,
+            timeout: $timeout,
+        );
+
+        return ResendSigningInviteResponse::fromArray($data ?? []);
     }
 
     /**

@@ -302,6 +302,87 @@ final class ResourcesTest extends TestCase
         $this->assertSame('tx_1', $link->transactionId);
     }
 
+    public function testSigningSessionsResendInvitePostsNoBodyAndLeavesTheKeyToTheClient(): void
+    {
+        // No key here means the client mints one, shared by its automatic retries.
+        $http = $this->mockHttp();
+        $http->expects($this->once())
+            ->method('requestWithIdempotency')
+            ->with('POST', '/v1/signing-sessions/ss_1/resend-invite', null, null)
+            ->willReturn([
+                'sessionId' => 'ss_1',
+                'transactionId' => 'tx_1',
+                'to' => 'signer@example.com',
+                'resentAt' => '2026-11-04T12:00:00.000Z',
+            ]);
+
+        $sessions = new \SignDocsBrasil\Api\Resources\SigningSessionsResource($http);
+        $result = $sessions->resendInvite('ss_1');
+
+        $this->assertSame('tx_1', $result->transactionId);
+        $this->assertSame('signer@example.com', $result->to);
+        $this->assertSame('2026-11-04T12:00:00.000Z', $result->resentAt);
+        $this->assertNull($result->whatsappInviteSent);
+        $this->assertNull($result->telegramInviteSent);
+    }
+
+    public function testSigningSessionsResendInviteSendsChannelsAndKeepsTelegramFalse(): void
+    {
+        $http = $this->mockHttp();
+        $http->expects($this->once())
+            ->method('requestWithIdempotency')
+            ->with('POST', '/v1/signing-sessions/ss_1/resend-invite', ['deliverVia' => ['whatsapp', 'telegram']], 'idem-1')
+            ->willReturn([
+                'sessionId' => 'ss_1',
+                'transactionId' => 'tx_1',
+                'whatsappInviteSent' => true,
+                'telegramInviteSent' => false,
+                'resentAt' => '2026-11-04T12:00:00.000Z',
+            ]);
+
+        $sessions = new \SignDocsBrasil\Api\Resources\SigningSessionsResource($http);
+        $result = $sessions->resendInvite(
+            'ss_1',
+            new \SignDocsBrasil\Api\Models\ResendSigningInviteRequest(['whatsapp', 'telegram']),
+            'idem-1',
+        );
+
+        $this->assertNull($result->to);
+        $this->assertTrue($result->whatsappInviteSent);
+        $this->assertFalse($result->telegramInviteSent);
+    }
+
+    public function testSigningSessionsResendInviteSendsEmptyChannelList(): void
+    {
+        // Dropping it would silently resend on the default channels instead of the 400.
+        $http = $this->mockHttp();
+        $http->expects($this->once())
+            ->method('requestWithIdempotency')
+            ->with('POST', '/v1/signing-sessions/ss_1/resend-invite', ['deliverVia' => []])
+            ->willReturn(['sessionId' => 'ss_1', 'transactionId' => 'tx_1', 'resentAt' => '2026-11-04T12:00:00.000Z']);
+
+        $sessions = new \SignDocsBrasil\Api\Resources\SigningSessionsResource($http);
+        $sessions->resendInvite('ss_1', new \SignDocsBrasil\Api\Models\ResendSigningInviteRequest([]));
+    }
+
+    public function testSigningSessionsResendInvitePropagatesConflict(): void
+    {
+        $http = $this->mockHttp();
+        $http->expects($this->once())
+            ->method('requestWithIdempotency')
+            ->willThrowException(new ConflictException(new ProblemDetail(
+                type: 'about:blank',
+                title: 'Conflict',
+                status: 409,
+                detail: 'Aguarde 42s antes de reenviar',
+            )));
+
+        $sessions = new \SignDocsBrasil\Api\Resources\SigningSessionsResource($http);
+
+        $this->expectException(ConflictException::class);
+        $sessions->resendInvite('ss_1');
+    }
+
     public function testSigningSessionsLinkPropagatesConflict(): void
     {
         // A completed session cannot be linked — 409 must surface, not become
