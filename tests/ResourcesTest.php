@@ -499,6 +499,137 @@ final class ResourcesTest extends TestCase
         $this->assertSame([], $response->signatures);
     }
 
+    public function testVerifyDocumentRequestOmitsValidationFlagsWhenUnset(): void
+    {
+        $request = new \SignDocsBrasil\Api\Models\VerifyDocumentRequest(content: 'JVBERi0xLjQK');
+
+        $this->assertSame(['content' => 'JVBERi0xLjQK'], $request->toArray());
+        $this->assertArrayNotHasKey('validate', $request->toArray());
+        $this->assertArrayNotHasKey('checkRevocation', $request->toArray());
+    }
+
+    public function testVerifyDocumentRequestSendsOnlyTheFlagsThatWereSet(): void
+    {
+        $onlyValidate = new \SignDocsBrasil\Api\Models\VerifyDocumentRequest(content: 'JVBERi0xLjQK', validate: true);
+        $this->assertSame(['content' => 'JVBERi0xLjQK', 'validate' => true], $onlyValidate->toArray());
+
+        $both = new \SignDocsBrasil\Api\Models\VerifyDocumentRequest(
+            content: 'JVBERi0xLjQK',
+            validate: true,
+            checkRevocation: false,
+        );
+        $this->assertSame(
+            ['content' => 'JVBERi0xLjQK', 'validate' => true, 'checkRevocation' => false],
+            $both->toArray(),
+        );
+
+        $explicitFalse = new \SignDocsBrasil\Api\Models\VerifyDocumentRequest(content: 'JVBERi0xLjQK', validate: false);
+        $this->assertSame(['content' => 'JVBERi0xLjQK', 'validate' => false], $explicitFalse->toArray());
+
+        $roundTrip = \SignDocsBrasil\Api\Models\VerifyDocumentRequest::fromArray($both->toArray());
+        $this->assertTrue($roundTrip->validate);
+        $this->assertFalse($roundTrip->checkRevocation);
+    }
+
+    public function testVerificationVerifyDocumentWithValidation(): void
+    {
+        $sample = json_decode(
+            '{"signed":true,"signatureCount":1,"signatures":[{"method":"pkcs7_signature","type":"pkcs7","subFilter":"adbe.pkcs7.detached","confidence":1,"validation":{"status":"VALID","reasons":[],"integrity":"VALID","certificateChain":"ICP_BRASIL","certificateValidAtSigningTime":true,"revocation":"GOOD","signingTime":"2026-10-05T20:20:19.000Z","coversWholeDocument":false,"hasTimestamp":true}}],"validation":{"status":"VALID","reasons":[],"validSignatures":1,"invalidSignatures":0,"indeterminateSignatures":0,"modifiedAfterLastSignature":false,"revocationChecked":true},"checkedAt":"2026-11-27T22:10:00.000Z"}',
+            true,
+        );
+
+        $http = $this->mockHttp();
+        $http->expects($this->once())
+            ->method('requestWithIdempotency')
+            ->with('POST', '/v1/verify/document', ['content' => 'JVBERi0xLjQK', 'validate' => true, 'checkRevocation' => true])
+            ->willReturn($sample);
+
+        $verification = new \SignDocsBrasil\Api\Resources\VerificationResource($http);
+        $response = $verification->verifyDocument(
+            new \SignDocsBrasil\Api\Models\VerifyDocumentRequest(
+                content: 'JVBERi0xLjQK',
+                validate: true,
+                checkRevocation: true,
+            ),
+        );
+
+        $this->assertSame('2026-11-27T22:10:00.000Z', $response->checkedAt);
+
+        $sig = $response->signatures[0]->validation;
+        $this->assertInstanceOf(\SignDocsBrasil\Api\Models\SignatureValidation::class, $sig);
+        $this->assertSame('VALID', $sig->status);
+        $this->assertSame([], $sig->reasons);
+        $this->assertSame('VALID', $sig->integrity);
+        $this->assertSame('ICP_BRASIL', $sig->certificateChain);
+        $this->assertTrue($sig->certificateValidAtSigningTime);
+        $this->assertSame('GOOD', $sig->revocation);
+        $this->assertNull($sig->revokedAt);
+        $this->assertSame('2026-10-05T20:20:19.000Z', $sig->signingTime);
+        $this->assertFalse($sig->coversWholeDocument);
+        $this->assertTrue($sig->hasTimestamp);
+
+        $doc = $response->validation;
+        $this->assertInstanceOf(\SignDocsBrasil\Api\Models\DocumentValidation::class, $doc);
+        $this->assertSame('VALID', $doc->status);
+        $this->assertSame([], $doc->reasons);
+        $this->assertSame(1, $doc->validSignatures);
+        $this->assertSame(0, $doc->invalidSignatures);
+        $this->assertSame(0, $doc->indeterminateSignatures);
+        $this->assertFalse($doc->modifiedAfterLastSignature);
+        $this->assertTrue($doc->revocationChecked);
+
+        // Round-trips back to the wire shape.
+        $this->assertEquals($sample, $response->toArray());
+    }
+
+    public function testSignatureValidationRevokedAndUnknownValues(): void
+    {
+        $sig = \SignDocsBrasil\Api\Models\SignatureValidation::fromArray([
+            'status' => 'INVALID',
+            'reasons' => ['CERTIFICATE_REVOKED', 'SOME_FUTURE_REASON'],
+            'integrity' => 'VALID',
+            'certificateChain' => 'SOME_FUTURE_CHAIN_STATE',
+            'certificateValidAtSigningTime' => null,
+            'revocation' => 'REVOKED',
+            'revokedAt' => '2026-01-01T00:00:00.000Z',
+            'signingTime' => null,
+            'coversWholeDocument' => true,
+            'hasTimestamp' => false,
+        ]);
+
+        $this->assertSame('INVALID', $sig->status);
+        $this->assertSame(['CERTIFICATE_REVOKED', 'SOME_FUTURE_REASON'], $sig->reasons);
+        $this->assertSame('SOME_FUTURE_CHAIN_STATE', $sig->certificateChain);
+        $this->assertNull($sig->certificateValidAtSigningTime);
+        $this->assertNull($sig->signingTime);
+        $this->assertSame('2026-01-01T00:00:00.000Z', $sig->revokedAt);
+        $this->assertSame('2026-01-01T00:00:00.000Z', $sig->toArray()['revokedAt']);
+    }
+
+    public function testVerifyDocumentResponseWithoutValidationIsUnchanged(): void
+    {
+        $legacy = [
+            'signed' => true,
+            'signatureCount' => 1,
+            'signatures' => [
+                [
+                    'method' => 'byte_range_scan',
+                    'type' => 'pkcs7',
+                    'confidence' => 1.0,
+                    'subFilter' => 'adbe.pkcs7.detached',
+                    'filter' => 'Adobe.PPKLite',
+                ],
+            ],
+            'checkedAt' => '2024-11-15T00:00:00.000Z',
+        ];
+
+        $response = \SignDocsBrasil\Api\Models\VerifyDocumentResponse::fromArray($legacy);
+
+        $this->assertNull($response->validation);
+        $this->assertNull($response->signatures[0]->validation);
+        $this->assertSame($legacy, $response->toArray());
+    }
+
     public function testDocumentGroupsCombinedStamp(): void
     {
         $http = $this->mockHttp();

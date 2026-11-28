@@ -15,12 +15,14 @@ final class VerifyDocumentResponse
      * @param int                           $signatureCount Number of signatures detected
      * @param array<int, DetectedSignature> $signatures     Detected signatures
      * @param string                        $checkedAt      ISO 8601 timestamp of when the document was checked
+     * @param DocumentValidation|null       $validation     Document-level ICP-Brasil validation summary (present only when the request set `validate: true`)
      */
     public function __construct(
         public readonly bool $signed,
         public readonly int $signatureCount,
         public readonly array $signatures,
         public readonly string $checkedAt,
+        public readonly ?DocumentValidation $validation = null,
     ) {
     }
 
@@ -41,6 +43,9 @@ final class VerifyDocumentResponse
             signatureCount: (int) ($data['signatureCount'] ?? 0),
             signatures: $signatures,
             checkedAt: (string) ($data['checkedAt'] ?? ''),
+            validation: isset($data['validation']) && is_array($data['validation'])
+                ? DocumentValidation::fromArray($data['validation'])
+                : null,
         );
     }
 
@@ -49,7 +54,7 @@ final class VerifyDocumentResponse
      */
     public function toArray(): array
     {
-        return [
+        $result = [
             'signed' => $this->signed,
             'signatureCount' => $this->signatureCount,
             'signatures' => array_map(
@@ -58,5 +63,11 @@ final class VerifyDocumentResponse
             ),
             'checkedAt' => $this->checkedAt,
         ];
+
+        if ($this->validation !== null) {
+            $result['validation'] = $this->validation->toArray();
+        }
+
+        return $result;
     }
 }

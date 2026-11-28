@@ -16,6 +16,7 @@ final class DetectedSignature
      * @param float       $confidence Detection confidence (0.0 - 1.0)
      * @param string|null $subFilter  PDF signature sub-filter (e.g. `adbe.pkcs7.detached`)
      * @param string|null $filter     PDF signature filter
+     * @param SignatureValidation|null $validation ICP-Brasil validation result (present only when the request set `validate: true`)
      */
     public function __construct(
         public readonly string $method,
@@ -23,6 +24,7 @@ final class DetectedSignature
         public readonly float $confidence,
         public readonly ?string $subFilter = null,
         public readonly ?string $filter = null,
+        public readonly ?SignatureValidation $validation = null,
     ) {
     }
 
@@ -37,6 +39,9 @@ final class DetectedSignature
             confidence: (float) ($data['confidence'] ?? 0.0),
             subFilter: isset($data['subFilter']) ? (string) $data['subFilter'] : null,
             filter: isset($data['filter']) ? (string) $data['filter'] : null,
+            validation: isset($data['validation']) && is_array($data['validation'])
+                ? SignatureValidation::fromArray($data['validation'])
+                : null,
         );
     }
 
@@ -56,6 +61,9 @@ final class DetectedSignature
         }
         if ($this->filter !== null) {
             $result['filter'] = $this->filter;
+        }
+        if ($this->validation !== null) {
+            $result['validation'] = $this->validation->toArray();
         }
 
         return $result;

@@ -83,7 +83,16 @@ final class VerificationResource
      * It is production-credentials-only at runtime — the SDK does not enforce
      * that, but HML credentials will be rejected by the API.
      *
-     * @param VerifyDocumentRequest|array<string, mixed> $request Base64 PDF content (and optional filename)
+     * ICP-Brasil validation: set `validate: true` (and optionally
+     * `checkRevocation: false`) to get `signatures[]->validation` and a
+     * top-level `validation` summary. `validate` is contracted separately —
+     * tenants without it get a 403 — and it consumes the `signatureValidations`
+     * quota instead of `verification`. A certificate that expired AFTER
+     * signing still yields VALID; only proven revocation, tampering or a
+     * non-ICP chain yield INVALID; an unreachable CRL yields INDETERMINATE.
+     * The response never contains signer identity.
+     *
+     * @param VerifyDocumentRequest|array<string, mixed> $request Base64 PDF content (and optional filename, validate, checkRevocation)
      */
     public function verifyDocument(
         VerifyDocumentRequest|array $request,
