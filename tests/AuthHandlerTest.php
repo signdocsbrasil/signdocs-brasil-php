@@ -73,6 +73,35 @@ final class AuthHandlerTest extends TestCase
         $this->assertStringContainsString('client_secret=test-secret', $body);
     }
 
+    public function testPrivateKeyJwtFlowSignsEs256Assertion(): void
+    {
+        $key = openssl_pkey_new(['private_key_type' => OPENSSL_KEYTYPE_EC, 'curve_name' => 'prime256v1']);
+        $this->assertNotFalse($key);
+        openssl_pkey_export($key, $privatePem);
+        $publicPem = openssl_pkey_get_details($key)['key'];
+
+        $mock = new MockHandler([$this->tokenResponse()]);
+        $auth = $this->createAuth($mock, clientSecret: null, privateKey: $privatePem, kid: 'kid-1');
+
+        $this->assertSame('tok_123', $auth->getAccessToken());
+
+        parse_str((string) $this->history[0]['request']->getBody(), $form);
+        $this->assertSame('urn:ietf:params:oauth:client-assertion-type:jwt-bearer', $form['client_assertion_type']);
+        $this->assertArrayNotHasKey('client_secret', $form);
+
+        $assertion = (string) $form['client_assertion'];
+        $header = json_decode(\Firebase\JWT\JWT::urlsafeB64Decode(explode('.', $assertion)[0]), true);
+        $this->assertSame('ES256', $header['alg']);
+        $this->assertSame('kid-1', $header['kid']);
+
+        $claims = \Firebase\JWT\JWT::decode($assertion, new \Firebase\JWT\Key($publicPem, 'ES256'));
+        $this->assertSame('test-client', $claims->iss);
+        $this->assertSame('test-client', $claims->sub);
+        $this->assertSame('https://api.signdocs.com.br/oauth2/token', $claims->aud);
+        $this->assertSame(300, $claims->exp - $claims->iat);
+        $this->assertNotEmpty($claims->jti);
+    }
+
     public function testTokenCaching(): void
     {
         $mock = new MockHandler([$this->tokenResponse('tok_cached', 3600)]);

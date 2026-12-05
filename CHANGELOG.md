@@ -5,6 +5,17 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Fixed
+
+- `composer require signdocs-brasil/signdocs-brasil-php` failed on Composer 2.9+ with its default
+  security settings: the SDK required `firebase/php-jwt ^6.0`, which is covered by advisory
+  CVE-2025-45769 (fixed in 7.0), and Composer now refuses to install packages with advisories. The
+  constraint is now `^6.0 || ^7.0`; a fresh install resolves to 7.x. No API change: the SDK only
+  calls `JWT::encode()` for the ES256 `private_key_jwt` assertion, whose signature is the same in
+  both majors. A new test covers that path (it had none) and passes on 6.11 and 7.2.
+
 ## [2.4.0] - 2026-11-27
 
 ### Added
