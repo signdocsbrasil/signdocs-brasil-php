@@ -29,6 +29,7 @@ final class EnvelopeVerificationResponse
      *                                                             `consolidatedSignature` (non-PDF envelopes)
      * @param string                            $createdAt         ISO 8601 creation timestamp
      * @param string|null                       $completedAt       ISO 8601 completion timestamp
+     * @param bool|null $signerConfidentiality True when the envelope uses signer confidentiality; signers, counts and downloads are then omitted.
      */
     public function __construct(
         public readonly string $envelopeId,
@@ -43,6 +44,7 @@ final class EnvelopeVerificationResponse
         public readonly ?string $tenantName = null,
         public readonly ?string $tenantCnpj = null,
         public readonly ?string $completedAt = null,
+        public readonly ?bool $signerConfidentiality = null,
     ) {
     }
 
@@ -64,6 +66,7 @@ final class EnvelopeVerificationResponse
             tenantName: isset($data['tenantName']) ? (string) $data['tenantName'] : null,
             tenantCnpj: isset($data['tenantCnpj']) ? (string) $data['tenantCnpj'] : null,
             completedAt: isset($data['completedAt']) ? (string) $data['completedAt'] : null,
+            signerConfidentiality: isset($data['signerConfidentiality']) ? (bool) $data['signerConfidentiality'] : null,
         );
     }
 
@@ -92,6 +95,10 @@ final class EnvelopeVerificationResponse
         }
         if ($this->completedAt !== null) {
             $result['completedAt'] = $this->completedAt;
+        }
+
+        if ($this->signerConfidentiality !== null) {
+            $result['signerConfidentiality'] = $this->signerConfidentiality;
         }
 
         return $result;

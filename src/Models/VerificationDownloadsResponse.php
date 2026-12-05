@@ -14,10 +14,12 @@ final class VerificationDownloadsResponse
      *                                         sessions; omitted for evidences belonging to a multi-signer
      *                                         envelope — use `VerificationResource::verifyEnvelope()` for the
      *                                         consolidated envelope-level `.p7s`).
+     * @param bool|null $signerConfidentiality True when the evidence belongs to a signer-confidential envelope; `finalPdf` is then always null.
      */
     public function __construct(
         public readonly string $evidenceId,
         public readonly array $downloads,
+        public readonly ?bool $signerConfidentiality = null,
     ) {
     }
 
@@ -29,6 +31,7 @@ final class VerificationDownloadsResponse
         return new self(
             evidenceId: (string) ($data['evidenceId'] ?? ''),
             downloads: $data['downloads'] ?? [],
+            signerConfidentiality: isset($data['signerConfidentiality']) ? (bool) $data['signerConfidentiality'] : null,
         );
     }
 
@@ -37,9 +40,15 @@ final class VerificationDownloadsResponse
      */
     public function toArray(): array
     {
-        return [
+        $result = [
             'evidenceId' => $this->evidenceId,
             'downloads' => $this->downloads,
         ];
+
+        if ($this->signerConfidentiality !== null) {
+            $result['signerConfidentiality'] = $this->signerConfidentiality;
+        }
+
+        return $result;
     }
 }

@@ -7,7 +7,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- `signerConfidentiality` (`?bool`) on `CreateEnvelopeRequest` (sent only when set; `false` turns
+  it off on a tenant where it is on by default) and on the `Envelope`, `EnvelopeDetail`,
+  `EnvelopeVerificationResponse` and `VerificationDownloadsResponse` responses.
+- `SignDocsBrasilClient::grantedScopes()` and `AuthHandler::getGrantedScopes()`: the scopes the
+  server actually granted, which can be fewer than requested. `CachedToken` gains an optional
+  `?string $scope` (constructor stays compatible; custom caches that drop it still work, the
+  handler falls back to the scope it fetched in this process).
+
 ### Fixed
+
+- The token request now goes through the `guzzle` client passed in `Config`, like every other
+  request. Before, it always used a fresh default client, so proxy, TLS and handler settings did
+  not apply to `/oauth2/token`. A non-2xx token response from a client configured with
+  `http_errors => false` now raises `AuthenticationException` with the HTTP status as its code and
+  the OAuth error code/description (never the response body or the secret) in the message.
+- README envelope example used constructor arguments that do not exist
+  (`documentContent`, `signerName`, `policyProfile`…); rewritten against the real models.
 
 - `composer require signdocs-brasil/signdocs-brasil-php` failed on Composer 2.9+ with its default
   security settings: the SDK required `firebase/php-jwt ^6.0`, which is covered by advisory

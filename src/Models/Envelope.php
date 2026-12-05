@@ -14,6 +14,7 @@ final class Envelope
      * @param string $documentHash SHA-256 hash of the envelope document.
      * @param string $createdAt    ISO 8601 creation timestamp (UTC).
      * @param string $expiresAt    ISO 8601 expiration timestamp (UTC).
+     * @param bool|null $signerConfidentiality Effective signer-confidentiality value, resolved with the tenant default.
      */
     public function __construct(
         public readonly string $envelopeId,
@@ -23,6 +24,7 @@ final class Envelope
         public readonly string $documentHash,
         public readonly string $createdAt,
         public readonly string $expiresAt,
+        public readonly ?bool $signerConfidentiality = null,
     ) {
     }
 
@@ -39,6 +41,7 @@ final class Envelope
             documentHash: (string) ($data['documentHash'] ?? ''),
             createdAt: (string) ($data['createdAt'] ?? ''),
             expiresAt: (string) ($data['expiresAt'] ?? ''),
+            signerConfidentiality: isset($data['signerConfidentiality']) ? (bool) $data['signerConfidentiality'] : null,
         );
     }
 
@@ -47,7 +50,7 @@ final class Envelope
      */
     public function toArray(): array
     {
-        return [
+        $result = [
             'envelopeId' => $this->envelopeId,
             'status' => $this->status,
             'signingMode' => $this->signingMode,
@@ -56,5 +59,11 @@ final class Envelope
             'createdAt' => $this->createdAt,
             'expiresAt' => $this->expiresAt,
         ];
+
+        if ($this->signerConfidentiality !== null) {
+            $result['signerConfidentiality'] = $this->signerConfidentiality;
+        }
+
+        return $result;
     }
 }

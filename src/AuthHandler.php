@@ -31,6 +31,7 @@ class AuthHandler
     private readonly ?GuzzleClient $guzzle;
     private readonly TokenCacheInterface $cache;
     private readonly string $cacheKey;
+    private ?string $lastGrantedScope = null;
 
     public function __construct(
         private readonly string $clientId,
@@ -62,6 +63,29 @@ class AuthHandler
         }
 
         return $this->fetchToken();
+    }
+
+    /**
+     * Scopes the server actually granted (it grants only those the
+     * credential holds, which may be fewer than requested). Fetches a
+     * token first if none is cached. Returns null when the server did
+     * not report scopes, or when the token came from a cache that does
+     * not keep them and no token was fetched in this process.
+     *
+     * @return string[]|null
+     * @throws AuthenticationException
+     */
+    public function getGrantedScopes(): ?array
+    {
+        $this->getAccessToken();
+        $cached = $this->cache->get($this->cacheKey);
+        // isset() also guards CachedToken objects serialized by SDKs before 2.4.1.
+        $scope = ($cached !== null && isset($cached->scope)) ? $cached->scope : $this->lastGrantedScope;
+        if ($scope === null) {
+            return null;
+        }
+
+        return array_values(array_filter(explode(' ', $scope), static fn(string $s): bool => $s !== ''));
     }
 
     /**
@@ -120,7 +144,18 @@ class AuthHandler
                 ],
             ]);
 
+            $status = $response->getStatusCode();
             $body = (string) $response->getBody();
+
+            // An injected client may be configured with http_errors => false
+            // (the SDK's own HttpClient is), so check the status here too.
+            if ($status < 200 || $status >= 300) {
+                throw new AuthenticationException(
+                    "Token request failed with HTTP {$status}" . self::describeOAuthError($body),
+                    $status,
+                );
+            }
+
             $data = json_decode($body, true, 512, JSON_THROW_ON_ERROR);
 
             if (!isset($data['access_token'])) {
@@ -131,9 +166,13 @@ class AuthHandler
 
             $expiresIn = (int) ($data['expires_in'] ?? 3600);
 
+            $scope = isset($data['scope']) && is_string($data['scope']) ? $data['scope'] : null;
+            $this->lastGrantedScope = $scope;
+
             $token = new CachedToken(
                 accessToken: (string) $data['access_token'],
                 expiresAt: microtime(true) + $expiresIn,
+                scope: $scope,
             );
 
             $this->cache->set($this->cacheKey, $token);
@@ -152,6 +191,22 @@ class AuthHandler
                 $e,
             );
         }
+    }
+
+    /**
+     * Append the OAuth error code/description, never the raw body.
+     */
+    private static function describeOAuthError(string $body): string
+    {
+        $data = json_decode($body, true);
+        if (!is_array($data)) {
+            return '';
+        }
+        $code = $data['error'] ?? $data['code'] ?? null;
+        $desc = $data['error_description'] ?? $data['detail'] ?? null;
+        $parts = array_filter([is_string($code) ? $code : null, is_string($desc) ? $desc : null]);
+
+        return $parts === [] ? '' : ': ' . implode(' - ', $parts);
     }
 
     /**

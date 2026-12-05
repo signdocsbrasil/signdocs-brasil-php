@@ -166,4 +166,57 @@ final class CustomGuzzleTest extends TestCase
 
         $this->assertNull($config->guzzle);
     }
+
+    public function testCustomGuzzleClientAlsoCarriesTheTokenRequest(): void
+    {
+        $mock = new MockHandler([
+            new Response(200, ['Content-Type' => 'application/json'], json_encode([
+                'access_token' => 'tok-from-custom',
+                'expires_in' => 3600,
+                'scope' => 'transactions:read transactions:write',
+            ])),
+            new Response(200, ['Content-Type' => 'application/json'], '{"envelopeId":"env_1","status":"ACTIVE"}'),
+        ]);
+        $client = new SignDocsBrasilClient(new Config(
+            clientId: 'test-client',
+            clientSecret: 'test-secret',
+            maxRetries: 0,
+            guzzle: $this->createCustomGuzzle($mock),
+        ));
+
+        $client->envelopes->get('env_1');
+
+        // Both the token request and the API call went through the injected client,
+        // so its proxy/TLS/handler settings apply to authentication as well.
+        $this->assertCount(2, $this->history);
+        $this->assertSame('/oauth2/token', $this->history[0]['request']->getUri()->getPath());
+        $this->assertSame('Bearer tok-from-custom', $this->history[1]['request']->getHeaderLine('Authorization'));
+        $this->assertSame(['transactions:read', 'transactions:write'], $client->grantedScopes());
+    }
+
+    public function testTokenErrorThroughCustomGuzzleWithoutHttpErrors(): void
+    {
+        $mock = new MockHandler([
+            new Response(401, ['Content-Type' => 'application/json'], json_encode([
+                'error' => 'invalid_client',
+                'error_description' => 'Client authentication failed',
+            ])),
+        ]);
+        $client = new SignDocsBrasilClient(new Config(
+            clientId: 'test-client',
+            clientSecret: 'super-secret-value',
+            maxRetries: 0,
+            guzzle: $this->createCustomGuzzle($mock),
+        ));
+
+        try {
+            $client->envelopes->get('env_1');
+            $this->fail('expected AuthenticationException');
+        } catch (\SignDocsBrasil\Api\Errors\AuthenticationException $e) {
+            $this->assertSame(401, $e->getCode());
+            $this->assertStringContainsString('invalid_client', $e->getMessage());
+            $this->assertStringNotContainsString('super-secret-value', $e->getMessage());
+        }
+        $this->assertCount(1, $this->history);
+    }
 }

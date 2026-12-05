@@ -56,15 +56,18 @@ final class SignDocsBrasilClient
     public readonly SigningSessionsResource $signingSessions;
     public readonly EnvelopesResource $envelopes;
 
+    private readonly AuthHandler $auth;
+
     public function __construct(Config $config)
     {
-        $auth = new AuthHandler(
+        $this->auth = $auth = new AuthHandler(
             clientId: $config->clientId,
             clientSecret: $config->clientSecret,
             privateKey: $config->privateKey,
             kid: $config->kid,
             baseUrl: $config->baseUrl,
             scopes: $config->scopes,
+            guzzle: $config->guzzle,
             cache: $config->tokenCache,
         );
 
@@ -90,5 +93,16 @@ final class SignDocsBrasilClient
         $this->documentGroups = new DocumentGroupsResource($http);
         $this->signingSessions = new SigningSessionsResource($http);
         $this->envelopes = new EnvelopesResource($http);
+    }
+
+    /**
+     * Scopes the server granted to this credential (see
+     * {@see AuthHandler::getGrantedScopes()}). Fetches a token if needed.
+     *
+     * @return string[]|null
+     */
+    public function grantedScopes(): ?array
+    {
+        return $this->auth->getGrantedScopes();
     }
 }

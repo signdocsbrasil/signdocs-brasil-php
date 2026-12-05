@@ -13,6 +13,8 @@ final class CachedToken
     public function __construct(
         public readonly string $accessToken,
         public readonly float $expiresAt,
+        /** Space-separated scopes granted by the server, when known. Since 2.4.1. */
+        public readonly ?string $scope = null,
     ) {
     }
 

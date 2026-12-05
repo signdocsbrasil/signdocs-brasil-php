@@ -102,6 +102,44 @@ final class AuthHandlerTest extends TestCase
         $this->assertNotEmpty($claims->jti);
     }
 
+    public function testGrantedScopesComeFromTokenResponse(): void
+    {
+        $mock = new MockHandler([new Response(200, ['Content-Type' => 'application/json'], json_encode([
+            'access_token' => 'tok_1',
+            'expires_in' => 900,
+            'scope' => 'transactions:read  webhooks:write',
+        ]))]);
+        $auth = $this->createAuth($mock);
+
+        $this->assertSame(['transactions:read', 'webhooks:write'], $auth->getGrantedScopes());
+        $this->assertSame(['transactions:read', 'webhooks:write'], $auth->getGrantedScopes());
+        $this->assertCount(1, $this->history, 'second call must reuse the cached token');
+    }
+
+    public function testGrantedScopesNullWhenServerOmitsThem(): void
+    {
+        $auth = $this->createAuth(new MockHandler([$this->tokenResponse()]));
+        $this->assertNull($auth->getGrantedScopes());
+    }
+
+    public function testGrantedScopesSurviveCacheThatDropsThem(): void
+    {
+        // Caches that store only token + expiry (WordPress transients, the Laravel package)
+        // rebuild CachedToken without scope; the handler falls back to what it fetched.
+        $cache = new class implements TokenCacheInterface {
+            private ?CachedToken $t = null;
+            public function get(string $key): ?CachedToken { return $this->t; }
+            public function set(string $key, CachedToken $token): void { $this->t = new CachedToken($token->accessToken, $token->expiresAt); }
+            public function delete(string $key): void { $this->t = null; }
+        };
+        $mock = new MockHandler([new Response(200, [], json_encode([
+            'access_token' => 'tok_1', 'expires_in' => 900, 'scope' => 'evidence:read',
+        ]))]);
+        $auth = $this->createAuth($mock, cache: $cache);
+
+        $this->assertSame(['evidence:read'], $auth->getGrantedScopes());
+    }
+
     public function testTokenCaching(): void
     {
         $mock = new MockHandler([$this->tokenResponse('tok_cached', 3600)]);

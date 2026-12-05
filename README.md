@@ -73,31 +73,42 @@ $client = new SignDocsBrasilClient(new Config(
 ## Envelopes (Múltiplos Signatários)
 
 ```php
-use SignDocsBrasil\Api\Models\CreateEnvelopeRequest;
 use SignDocsBrasil\Api\Models\AddEnvelopeSessionRequest;
+use SignDocsBrasil\Api\Models\CreateEnvelopeRequest;
+use SignDocsBrasil\Api\Models\Owner;
+use SignDocsBrasil\Api\Models\Policy;
+use SignDocsBrasil\Api\Models\Signer;
 
 $envelope = $client->envelopes->create(new CreateEnvelopeRequest(
-    signingMode: 'PARALLEL',
+    signingMode: 'SEQUENTIAL',
     totalSigners: 2,
-    documentContent: $pdfBase64,
-    documentFilename: 'contrato.pdf',
+    document: ['content' => base64_encode(file_get_contents('contrato.pdf')), 'filename' => 'contrato.pdf'],
+    // Com owner, cada signatário recebe o convite por e-mail (se o e-mail dele for diferente do seu).
+    owner: new Owner(email: 'voce@suaempresa.com.br', name: 'Sua Empresa'),
 ));
 
-$session1 = $client->envelopes->addSession($envelope->envelopeId, new AddEnvelopeSessionRequest(
-    signerName: 'João Silva',
-    signerEmail: 'joao@example.com',
-    policyProfile: 'CLICK_ONLY',
+$joao = $client->envelopes->addSession($envelope->envelopeId, new AddEnvelopeSessionRequest(
+    signer: new Signer(name: 'João Silva', userExternalId: 'cliente-123', email: 'joao@example.com', cpf: '12345678909'),
+    policy: new Policy(profile: 'CLICK_ONLY'),
+    signerIndex: 1,
 ));
 
-$session2 = $client->envelopes->addSession($envelope->envelopeId, new AddEnvelopeSessionRequest(
-    signerName: 'Maria Santos',
-    signerEmail: 'maria@example.com',
-    policyProfile: 'CLICK_ONLY',
+$maria = $client->envelopes->addSession($envelope->envelopeId, new AddEnvelopeSessionRequest(
+    signer: new Signer(name: 'Maria Santos', userExternalId: 'cliente-456', email: 'maria@example.com', cpf: '98765432100'),
+    policy: new Policy(profile: 'CLICK_ONLY'),
     signerIndex: 2,
 ));
 
-echo $session1->url . ' ' . $session2->url;
+// Em SEQUENTIAL, o convite da Maria só sai depois que o João assinar.
+var_dump($joao->inviteSent, $maria->inviteSent);
 ```
+
+`$session->url` e `$session->clientSecret` dão acesso à assinatura daquele signatário: entregue-os
+só a ele e não grave em logs.
+
+Em tenants com confidencialidade entre signatários habilitada, nenhum signatário vê os demais e
+omitir o campo equivale a ligá-la; para desligar num envelope, passe
+`signerConfidentiality: false` no `CreateEnvelopeRequest`. Sem a habilitação, `true` devolve 403.
 
 ## Canais de entrega
 
@@ -126,7 +137,8 @@ var_dump($session->whatsappInviteSent); // true quando a Meta aceitou a mensagem
 
 ### Guzzle Client customizado
 
-Injete um `GuzzleHttp\Client` customizado (ex: para proxying, middleware ou métricas):
+Injete um `GuzzleHttp\Client` customizado (ex: para proxying, middleware ou métricas). Desde a
+2.4.1 ele também faz a requisição de token (`/oauth2/token`), então proxy e TLS valem para tudo:
 
 ```php
 use GuzzleHttp\Client as GuzzleClient;
@@ -138,6 +150,14 @@ $client = new SignDocsBrasilClient(new Config(
     clientSecret: 'seu_client_secret',
     guzzle: $guzzle,
 ));
+```
+
+### Escopos concedidos
+
+A API concede só os escopos que a credencial tem, que podem ser menos do que os pedidos:
+
+```php
+$client->grantedScopes(); // ['transactions:read', 'transactions:write'] ou null se não informado
 ```
 
 ### Logging

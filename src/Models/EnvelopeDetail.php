@@ -19,6 +19,7 @@ final class EnvelopeDetail
      * @param string                            $updatedAt            ISO 8601 last update timestamp (UTC).
      * @param string                            $expiresAt            ISO 8601 expiration timestamp (UTC).
      * @param string|null                       $combinedSignedPdfUrl URL for the combined signed PDF, present after all signers complete.
+     * @param bool|null $signerConfidentiality Whether the envelope uses signer confidentiality. Does not affect this response: the creator always sees every signer.
      */
     public function __construct(
         public readonly string $envelopeId,
@@ -33,6 +34,7 @@ final class EnvelopeDetail
         public readonly string $updatedAt,
         public readonly string $expiresAt,
         public readonly ?string $combinedSignedPdfUrl = null,
+        public readonly ?bool $signerConfidentiality = null,
     ) {
     }
 
@@ -59,6 +61,7 @@ final class EnvelopeDetail
             updatedAt: (string) ($data['updatedAt'] ?? ''),
             expiresAt: (string) ($data['expiresAt'] ?? ''),
             combinedSignedPdfUrl: isset($data['combinedSignedPdfUrl']) ? (string) $data['combinedSignedPdfUrl'] : null,
+            signerConfidentiality: isset($data['signerConfidentiality']) ? (bool) $data['signerConfidentiality'] : null,
         );
     }
 
@@ -86,6 +89,10 @@ final class EnvelopeDetail
 
         if ($this->combinedSignedPdfUrl !== null) {
             $result['combinedSignedPdfUrl'] = $this->combinedSignedPdfUrl;
+        }
+
+        if ($this->signerConfidentiality !== null) {
+            $result['signerConfidentiality'] = $this->signerConfidentiality;
         }
 
         return $result;

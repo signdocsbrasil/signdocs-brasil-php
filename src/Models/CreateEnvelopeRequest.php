@@ -16,6 +16,7 @@ final class CreateEnvelopeRequest
      * @param string|null                $cancelUrl        Default cancel URL.
      * @param int|null                   $expiresInMinutes Envelope expiration in minutes (minimum 5; default 1440).
      * @param Owner|null                 $owner            Identity of the requester (see {@see Owner}); when set, every session added to the envelope auto-dispatches an invite email to the signer (if their email differs from the owner's) and the owner receives per-signer and final completion notifications.
+     * @param bool|null $signerConfidentiality Signer confidentiality: when true, no signer sees the identity, count or position of the others. Requires the tenant flag `signerConfidentialityDefault` (403 SIGNER_CONFIDENTIALITY_NOT_ENABLED otherwise); on an enabled tenant, omitting it means true, so send false to turn it off for this envelope.
      */
     public function __construct(
         public readonly string $signingMode,
@@ -27,6 +28,7 @@ final class CreateEnvelopeRequest
         public readonly ?string $cancelUrl = null,
         public readonly ?int $expiresInMinutes = null,
         public readonly ?Owner $owner = null,
+        public readonly ?bool $signerConfidentiality = null,
     ) {
     }
 
@@ -48,6 +50,7 @@ final class CreateEnvelopeRequest
             cancelUrl: isset($data['cancelUrl']) ? (string) $data['cancelUrl'] : null,
             expiresInMinutes: isset($data['expiresInMinutes']) ? (int) $data['expiresInMinutes'] : null,
             owner: isset($data['owner']) && is_array($data['owner']) ? Owner::fromArray($data['owner']) : null,
+            signerConfidentiality: isset($data['signerConfidentiality']) ? (bool) $data['signerConfidentiality'] : null,
         );
     }
 
@@ -82,6 +85,10 @@ final class CreateEnvelopeRequest
             if ($ownerArr !== []) {
                 $result['owner'] = $ownerArr;
             }
+        }
+
+        if ($this->signerConfidentiality !== null) {
+            $result['signerConfidentiality'] = $this->signerConfidentiality;
         }
 
         return $result;

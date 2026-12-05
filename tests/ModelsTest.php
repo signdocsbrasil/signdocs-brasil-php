@@ -1736,4 +1736,30 @@ final class ModelsTest extends TestCase
         $this->assertSame('TIMESTAMP_UNAVAILABLE', $e->getErrorCode());
         $this->assertTrue($e->problemDetail->isRetryable());
     }
+
+    public function testCreateEnvelopeRequestSignerConfidentiality(): void
+    {
+        $doc = ['content' => 'JVBERi0=', 'filename' => 'c.pdf'];
+        $omitted = new \SignDocsBrasil\Api\Models\CreateEnvelopeRequest('PARALLEL', 2, $doc);
+        $this->assertArrayNotHasKey('signerConfidentiality', $omitted->toArray());
+
+        // false must be sent: on an enabled tenant, omitting the field means true.
+        $off = new \SignDocsBrasil\Api\Models\CreateEnvelopeRequest('PARALLEL', 2, $doc, signerConfidentiality: false);
+        $this->assertFalse($off->toArray()['signerConfidentiality']);
+
+        $fromArray = \SignDocsBrasil\Api\Models\CreateEnvelopeRequest::fromArray([
+            'signingMode' => 'SEQUENTIAL', 'totalSigners' => 3, 'document' => $doc, 'signerConfidentiality' => true,
+        ]);
+        $this->assertTrue($fromArray->signerConfidentiality);
+    }
+
+    public function testEnvelopeResponsesParseSignerConfidentiality(): void
+    {
+        $this->assertTrue(\SignDocsBrasil\Api\Models\Envelope::fromArray(['envelopeId' => 'e', 'signerConfidentiality' => true])->signerConfidentiality);
+        $this->assertFalse(\SignDocsBrasil\Api\Models\EnvelopeDetail::fromArray(['envelopeId' => 'e', 'signerConfidentiality' => false])->signerConfidentiality);
+        $this->assertNull(\SignDocsBrasil\Api\Models\Envelope::fromArray(['envelopeId' => 'e'])->signerConfidentiality);
+        $this->assertTrue(\SignDocsBrasil\Api\Models\EnvelopeVerificationResponse::fromArray(['envelopeId' => 'e', 'signerConfidentiality' => true])->signerConfidentiality);
+        $this->assertTrue(\SignDocsBrasil\Api\Models\VerificationDownloadsResponse::fromArray(['evidenceId' => 'v', 'downloads' => [], 'signerConfidentiality' => true])->signerConfidentiality);
+        $this->assertArrayNotHasKey('signerConfidentiality', \SignDocsBrasil\Api\Models\Envelope::fromArray(['envelopeId' => 'e'])->toArray());
+    }
 }
